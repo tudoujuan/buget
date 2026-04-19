@@ -70,6 +70,28 @@ const Utils = {
         return dept ? dept.name : '未知部门';
     },
 
+    getDepartmentIdByName(name) {
+        const departments = Storage.get(Storage.KEYS.DEPARTMENTS);
+        const dept = departments.find(d => d.name === name);
+        return dept ? dept.id : null;
+    },
+
+    getCategoryTypeByName(name) {
+        const categories = Storage.get(Storage.KEYS.CATEGORIES);
+        const category = categories.find(c => c.name === name);
+        return category ? category.type : null;
+    },
+
+    getDepartmentNames() {
+        const departments = Storage.get(Storage.KEYS.DEPARTMENTS);
+        return departments.map(d => d.name);
+    },
+
+    getCategoryNames() {
+        const categories = Storage.get(Storage.KEYS.CATEGORIES);
+        return categories.map(c => c.name);
+    },
+
     calculateBudgetProgress(used, budget) {
         if (!budget || budget === 0) return 0;
         const progress = (used / budget) * 100;

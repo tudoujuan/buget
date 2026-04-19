@@ -604,14 +604,45 @@ const BudgetCompile = {
                     return;
                 }
 
+                const validTypes = ['年度', '月度'];
+                const departmentNames = Utils.getDepartmentNames();
+                const categoryNames = Utils.getCategoryNames();
+
+                for (let i = 0; i < jsonData.length; i++) {
+                    const row = jsonData[i];
+                    const rowNum = i + 2;
+
+                    if (row['类型'] && !validTypes.includes(row['类型'])) {
+                        throw new Error(`第${rowNum}行错误：类型"${row['类型']}"不是有效值，只能是：${validTypes.join('、')}`);
+                    }
+
+                    const deptName = row['部门'] || row['部门名称'];
+                    if (deptName && !departmentNames.includes(deptName)) {
+                        throw new Error(`第${rowNum}行错误：部门"${deptName}"不存在，有效值：${departmentNames.join('、')}`);
+                    }
+
+                    const catName = row['费用类别'] || row['费用类别名称'];
+                    if (catName && !categoryNames.includes(catName)) {
+                        throw new Error(`第${rowNum}行错误：费用类别"${catName}"不存在，有效值：${categoryNames.join('、')}`);
+                    }
+
+                    if (row['预算金额'] === undefined || row['预算金额'] === null || row['预算金额'] === '') {
+                        throw new Error(`第${rowNum}行错误：预算金额不能为空`);
+                    }
+                }
+
                 const groupedData = {};
                 jsonData.forEach(row => {
-                    const key = `${row['年度']}_${row['月份'] || ''}_${row['类型'] === '年度' ? 'yearly' : 'monthly'}`;
+                    const year = row['年度'];
+                    const month = row['月份'] ? parseInt(row['月份']) : null;
+                    const type = row['类型'] === '年度' ? 'yearly' : 'monthly';
+                    const key = `${year}_${month || ''}_${type}`;
+
                     if (!groupedData[key]) {
                         groupedData[key] = {
-                            year: row['年度'],
-                            month: row['月份'] ? parseInt(row['月份']) : null,
-                            type: row['类型'] === '年度' ? 'yearly' : 'monthly',
+                            year: year,
+                            month: month,
+                            type: type,
                             description: row['说明'] || '导入数据',
                             status: 'draft',
                             items: [],
@@ -620,13 +651,22 @@ const BudgetCompile = {
                             updatedAt: new Date().toISOString()
                         };
                     }
-                    groupedData[key].items.push({
-                        departmentId: row['部门ID'],
-                        categoryType: row['费用类别类型'],
-                        budget: parseFloat(row['预算金额']) || 0,
-                        used: parseFloat(row['已使用金额']) || 0,
-                        remaining: parseFloat(row['剩余金额']) || (parseFloat(row['预算金额']) - parseFloat(row['已使用金额']))
-                    });
+
+                    const deptName = row['部门'] || row['部门名称'];
+                    const catName = row['费用类别'] || row['费用类别名称'];
+
+                    const departmentId = row['部门ID'] || Utils.getDepartmentIdByName(deptName);
+                    const categoryType = row['费用类别类型'] || Utils.getCategoryTypeByName(catName);
+
+                    if (departmentId && categoryType) {
+                        groupedData[key].items.push({
+                            departmentId: departmentId,
+                            categoryType: categoryType,
+                            budget: parseFloat(row['预算金额']) || 0,
+                            used: parseFloat(row['已使用金额']) || 0,
+                            remaining: parseFloat(row['剩余金额']) || (parseFloat(row['预算金额']) - (parseFloat(row['已使用金额']) || 0))
+                        });
+                    }
                 });
 
                 const existingData = Storage.get(Storage.KEYS.BUDGET_COMPILES);

@@ -47,40 +47,47 @@ const BudgetArchive = {
                     <el-table-column type="expand">
                         <template #default="{ row }">
                             <el-table :data="row.items" style="width: 100%">
-                                <el-table-column prop="departmentId" label="部门" width="150">
+                                <el-table-column prop="departmentId" label="部门" width="120">
                                     <template #default="{ row }">
                                         {{ Utils.getDepartmentName(row.departmentId) }}
                                     </template>
                                 </el-table-column>
-                                <el-table-column prop="categoryType" label="费用类别" width="120">
+                                <el-table-column prop="categoryType" label="费用类别" width="100">
                                     <template #default="{ row }">
                                         {{ Utils.getCategoryNameByType(row.categoryType) }}
                                     </template>
                                 </el-table-column>
-                                <el-table-column prop="budget" label="预算金额" width="150">
+                                <el-table-column prop="budget" label="预算金额" width="120">
                                     <template #default="{ row }">
                                         {{ Utils.formatMoney(row.budget) }}
                                     </template>
                                 </el-table-column>
-                                <el-table-column prop="used" label="已使用" width="150">
+                                <el-table-column prop="used" label="已使用" width="120">
                                     <template #default="{ row }">
                                         {{ Utils.formatMoney(row.used || 0) }}
                                     </template>
                                 </el-table-column>
-                                <el-table-column prop="remaining" label="剩余预算" width="150">
+                                <el-table-column prop="remaining" label="剩余预算" width="120">
                                     <template #default="{ row }">
-                                        <span :class="(row.remaining || (row.budget - (row.used || 0))) < 0 ? 'amount-negative' : 'amount-positive'">
-                                            {{ Utils.formatMoney(row.remaining || (row.budget - (row.used || 0))) }}
+                                        <span :class="(row.remaining !== undefined ? row.remaining : (row.budget - (row.used || 0))) < 0 ? 'amount-negative' : 'amount-positive'">
+                                            {{ Utils.formatMoney(row.remaining !== undefined ? row.remaining : (row.budget - (row.used || 0))) }}
                                         </span>
                                     </template>
                                 </el-table-column>
-                                <el-table-column prop="progress" label="执行进度">
+                                <el-table-column prop="progress" label="执行进度" width="150">
                                     <template #default="{ row }">
                                         <el-progress 
                                             :percentage="calculateProgress(row)" 
                                             :status="calculateProgress(row) > 90 ? 'exception' : calculateProgress(row) > 70 ? 'warning' : ''"
                                             :stroke-width="10"
                                         />
+                                    </template>
+                                </el-table-column>
+                                <el-table-column label="操作" width="100">
+                                    <template #default="{ row: item, $index }">
+                                        <el-button type="warning" link @click="viewItemRelatedRecords(item, $parent.row)">
+                                            关联记录
+                                        </el-button>
                                     </template>
                                 </el-table-column>
                             </el-table>
@@ -172,39 +179,46 @@ const BudgetArchive = {
 
                 <el-divider content-position="left">预算明细</el-divider>
                 <el-table :data="currentDetail.items" style="width: 100%">
-                    <el-table-column prop="departmentId" label="部门">
+                    <el-table-column prop="departmentId" label="部门" width="120">
                         <template #default="{ row }">
                             {{ Utils.getDepartmentName(row.departmentId) }}
                         </template>
                     </el-table-column>
-                    <el-table-column prop="categoryType" label="费用类别">
+                    <el-table-column prop="categoryType" label="费用类别" width="100">
                         <template #default="{ row }">
                             {{ Utils.getCategoryNameByType(row.categoryType) }}
                         </template>
                     </el-table-column>
-                    <el-table-column prop="budget" label="预算金额">
+                    <el-table-column prop="budget" label="预算金额" width="120">
                         <template #default="{ row }">
                             {{ Utils.formatMoney(row.budget) }}
                         </template>
                     </el-table-column>
-                    <el-table-column prop="used" label="已使用">
+                    <el-table-column prop="used" label="已使用" width="120">
                         <template #default="{ row }">
                             {{ Utils.formatMoney(row.used || 0) }}
                         </template>
                     </el-table-column>
-                    <el-table-column prop="remaining" label="剩余预算">
+                    <el-table-column prop="remaining" label="剩余预算" width="120">
                         <template #default="{ row }">
-                            <span :class="(row.remaining || (row.budget - (row.used || 0))) < 0 ? 'amount-negative' : 'amount-positive'">
-                                {{ Utils.formatMoney(row.remaining || (row.budget - (row.used || 0))) }}
+                            <span :class="(row.remaining !== undefined ? row.remaining : (row.budget - (row.used || 0))) < 0 ? 'amount-negative' : 'amount-positive'">
+                                {{ Utils.formatMoney(row.remaining !== undefined ? row.remaining : (row.budget - (row.used || 0))) }}
                             </span>
                         </template>
                     </el-table-column>
-                    <el-table-column prop="progress" label="执行进度">
+                    <el-table-column prop="progress" label="执行进度" width="150">
                         <template #default="{ row }">
                             <el-progress 
                                 :percentage="calculateProgress(row)" 
                                 :status="calculateProgress(row) > 90 ? 'exception' : calculateProgress(row) > 70 ? 'warning' : ''"
                             />
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="100">
+                        <template #default="{ row: item }">
+                            <el-button type="warning" link @click="viewItemRelatedRecords(item, currentDetail)">
+                                关联记录
+                            </el-button>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -226,7 +240,16 @@ const BudgetArchive = {
                 </el-row>
             </el-dialog>
 
-            <el-dialog v-model="relatedVisible" title="关联记录" width="800px">
+            <el-dialog v-model="relatedVisible" :title="relatedDialogTitle" width="800px">
+                <el-alert
+                    v-if="currentRelatedItem"
+                    :title="'部门: ' + Utils.getDepartmentName(currentRelatedItem.departmentId) + ' | 费用类别: ' + Utils.getCategoryNameByType(currentRelatedItem.categoryType)"
+                    type="info"
+                    :closable="false"
+                    show-icon
+                    style="margin-bottom: 15px;"
+                >
+                </el-alert>
                 <el-tabs v-model="activeTab">
                     <el-tab-pane label="相关报销" name="expense">
                         <el-table :data="relatedExpenses" style="width: 100%">
@@ -308,6 +331,7 @@ const BudgetArchive = {
         const activeTab = ref('expense');
         const relatedExpenses = ref([]);
         const relatedAdjustments = ref([]);
+        const currentRelatedItem = ref(null);
         
         const searchForm = reactive({
             year: Utils.getCurrentYear(),
@@ -334,6 +358,13 @@ const BudgetArchive = {
         const loadCategories = () => {
             categories.value = Storage.get(Storage.KEYS.CATEGORIES);
         };
+
+        const relatedDialogTitle = computed(() => {
+            if (currentRelatedItem.value) {
+                return '关联记录 - ' + Utils.getDepartmentName(currentRelatedItem.value.departmentId) + ' - ' + Utils.getCategoryNameByType(currentRelatedItem.value.categoryType);
+            }
+            return '关联记录';
+        });
 
         const loadData = () => {
             loading.value = true;
@@ -386,9 +417,10 @@ const BudgetArchive = {
         };
 
         const calculateProgress = (item) => {
-            if (!item.budget || item.budget === 0) return 0;
-            const used = item.used || 0;
-            const progress = (used / item.budget) * 100;
+            const budget = parseFloat(item.budget) || 0;
+            if (budget <= 0) return 0;
+            const used = parseFloat(item.used) || 0;
+            const progress = (used / budget) * 100;
             return Math.min(Math.round(progress), 100);
         };
 
@@ -408,13 +440,48 @@ const BudgetArchive = {
             detailVisible.value = true;
         };
 
+        const viewItemRelatedRecords = (item, archive) => {
+            currentRelatedItem.value = {
+                ...item,
+                archiveYear: archive.year,
+                archiveMonth: archive.month
+            };
+
+            const expenses = Storage.get(Storage.KEYS.EXPENSES);
+            relatedExpenses.value = expenses.filter(e => {
+                const date = new Date(e.date);
+                const yearMatch = date.getFullYear() === archive.year;
+                const monthMatch = archive.month ? date.getMonth() + 1 === archive.month : true;
+                const deptMatch = e.departmentId === item.departmentId;
+                const catMatch = e.categoryType === item.categoryType;
+                const statusMatch = e.status === 'approved' || e.status === 'completed';
+                return yearMatch && monthMatch && deptMatch && catMatch && statusMatch;
+            }).sort((a, b) => new Date(b.date) - new Date(a.date));
+
+            const adjustments = Storage.get(Storage.KEYS.BUDGET_ADJUSTMENTS);
+            relatedAdjustments.value = adjustments.filter(a => {
+                const yearMatch = a.year === archive.year;
+                const statusMatch = a.status === 'approved';
+                const catMatch = a.categoryType === item.categoryType;
+                const deptMatch = a.departmentId === item.departmentId || 
+                                  a.fromDepartmentId === item.departmentId;
+                return yearMatch && statusMatch && catMatch && deptMatch;
+            }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+            activeTab.value = 'expense';
+            relatedVisible.value = true;
+        };
+
         const viewRelatedRecords = (row) => {
+            currentRelatedItem.value = null;
+
             const expenses = Storage.get(Storage.KEYS.EXPENSES);
             relatedExpenses.value = expenses.filter(e => {
                 const date = new Date(e.date);
                 const yearMatch = date.getFullYear() === row.year;
                 const monthMatch = row.month ? date.getMonth() + 1 === row.month : true;
-                return yearMatch && monthMatch;
+                const statusMatch = e.status === 'approved' || e.status === 'completed';
+                return yearMatch && monthMatch && statusMatch;
             }).sort((a, b) => new Date(b.date) - new Date(a.date));
 
             const adjustments = Storage.get(Storage.KEYS.BUDGET_ADJUSTMENTS);
@@ -496,6 +563,8 @@ const BudgetArchive = {
             activeTab,
             relatedExpenses,
             relatedAdjustments,
+            currentRelatedItem,
+            relatedDialogTitle,
             searchForm,
             departments,
             categories,
@@ -509,6 +578,7 @@ const BudgetArchive = {
             formatMoney,
             viewDetail,
             viewRelatedRecords,
+            viewItemRelatedRecords,
             exportData,
             exportDetailData,
             Utils
