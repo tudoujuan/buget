@@ -515,12 +515,64 @@ const BudgetCompile = {
                             updatedAt: new Date().toISOString()
                         });
                     }
+                    
+                    if (compiles[index].type === 'monthly') {
+                        updateYearlyArchiveFromMonthly(archives, compiles[index].year, compiles[index].month);
+                    }
+                    
                     Storage.set(Storage.KEYS.BUDGET_ARCHIVES, archives);
                     
                     ElementPlus.ElMessage.success('审批通过，已同步到预算档案');
                     loadData();
                 }
             }).catch(() => {});
+        };
+
+        const updateYearlyArchiveFromMonthly = (archives, year, month) => {
+            const monthlyArchives = archives.filter(a => 
+                a.year === year && 
+                a.type === 'monthly' &&
+                a.month !== null &&
+                a.status === 'active'
+            );
+
+            if (monthlyArchives.length === 0) return;
+
+            const yearlyArchive = archives.find(a => 
+                a.year === year && 
+                a.type === 'yearly' &&
+                a.status === 'active'
+            );
+
+            if (!yearlyArchive) return;
+
+            const aggregateItems = {};
+            
+            yearlyArchive.items.forEach(item => {
+                const key = `${item.departmentId}_${item.categoryType}`;
+                aggregateItems[key] = {
+                    departmentId: item.departmentId,
+                    categoryType: item.categoryType,
+                    budget: 0,
+                    used: 0
+                };
+            });
+
+            monthlyArchives.forEach(ma => {
+                ma.items.forEach(item => {
+                    const key = `${item.departmentId}_${item.categoryType}`;
+                    if (aggregateItems[key]) {
+                        aggregateItems[key].budget += item.budget;
+                        aggregateItems[key].used += (item.used || 0);
+                    }
+                });
+            });
+
+            yearlyArchive.items = Object.values(aggregateItems).map(item => ({
+                ...item,
+                remaining: item.budget - item.used
+            }));
+            yearlyArchive.updatedAt = new Date().toISOString();
         };
 
         const rejectBudget = (row) => {

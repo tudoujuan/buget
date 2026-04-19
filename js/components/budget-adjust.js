@@ -638,20 +638,60 @@ const BudgetAdjust = {
                     return;
                 }
 
+                const validTypes = ['追加预算', '追减预算', '预算调拨'];
+                const departmentNames = Utils.getDepartmentNames();
+                const categoryNames = Utils.getCategoryNames();
+
+                for (let i = 0; i < jsonData.length; i++) {
+                    const row = jsonData[i];
+                    const rowNum = i + 2;
+
+                    if (row['调整类型'] && !validTypes.includes(row['调整类型'])) {
+                        throw new Error(`第${rowNum}行错误：调整类型"${row['调整类型']}"不是有效值，只能是：${validTypes.join('、')}`);
+                    }
+
+                    if (row['调整类型'] === '预算调拨') {
+                        const fromDeptName = row['源部门'] || row['源部门名称'];
+                        if (fromDeptName && !departmentNames.includes(fromDeptName)) {
+                            throw new Error(`第${rowNum}行错误：源部门"${fromDeptName}"不存在，有效值：${departmentNames.join('、')}`);
+                        }
+                    }
+
+                    const toDeptName = row['目标部门'] || row['部门名称'];
+                    if (toDeptName && !departmentNames.includes(toDeptName)) {
+                        throw new Error(`第${rowNum}行错误：目标部门"${toDeptName}"不存在，有效值：${departmentNames.join('、')}`);
+                    }
+
+                    const catName = row['费用类别'] || row['费用类别名称'];
+                    if (catName && !categoryNames.includes(catName)) {
+                        throw new Error(`第${rowNum}行错误：费用类别"${catName}"不存在，有效值：${categoryNames.join('、')}`);
+                    }
+
+                    if (row['调整金额'] === undefined || row['调整金额'] === null || row['调整金额'] === '') {
+                        throw new Error(`第${rowNum}行错误：调整金额不能为空`);
+                    }
+                }
+
                 const adjustments = Storage.get(Storage.KEYS.BUDGET_ADJUSTMENTS);
-                const newData = jsonData.map(row => ({
-                    id: Storage.generateId(),
-                    year: row['年度'],
-                    type: row['调整类型'] === '追加预算' ? 'increase' : (row['调整类型'] === '追减预算' ? 'decrease' : 'transfer'),
-                    fromDepartmentId: row['源部门ID'] || null,
-                    departmentId: row['目标部门ID'],
-                    categoryType: row['费用类别类型'],
-                    amount: parseFloat(row['调整金额']) || 0,
-                    reason: row['调整原因'] || '导入数据',
-                    status: 'draft',
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString()
-                }));
+                const newData = jsonData.map(row => {
+                    const fromDeptName = row['源部门'] || row['源部门名称'];
+                    const toDeptName = row['目标部门'] || row['部门名称'];
+                    const catName = row['费用类别'] || row['费用类别名称'];
+
+                    return {
+                        id: Storage.generateId(),
+                        year: row['年度'],
+                        type: row['调整类型'] === '追加预算' ? 'increase' : (row['调整类型'] === '追减预算' ? 'decrease' : 'transfer'),
+                        fromDepartmentId: row['源部门ID'] || Utils.getDepartmentIdByName(fromDeptName) || null,
+                        departmentId: row['目标部门ID'] || Utils.getDepartmentIdByName(toDeptName),
+                        categoryType: row['费用类别类型'] || Utils.getCategoryTypeByName(catName),
+                        amount: parseFloat(row['调整金额']) || 0,
+                        reason: row['调整原因'] || '导入数据',
+                        status: 'draft',
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString()
+                    };
+                });
 
                 Storage.set(Storage.KEYS.BUDGET_ADJUSTMENTS, [...adjustments, ...newData]);
 

@@ -78,7 +78,7 @@ const BudgetArchive = {
                                     <template #default="{ row }">
                                         <el-progress 
                                             :percentage="calculateProgress(row)" 
-                                            :status="calculateProgress(row) > 90 ? 'exception' : calculateProgress(row) > 70 ? 'warning' : ''"
+                                            :status="getProgressStatus(row)"
                                             :stroke-width="10"
                                         />
                                     </template>
@@ -135,10 +135,9 @@ const BudgetArchive = {
                             {{ Utils.formatDateTime(row.updatedAt) }}
                         </template>
                     </el-table-column>
-                    <el-table-column label="操作" fixed="right" width="150">
+                    <el-table-column label="操作" fixed="right" width="100">
                         <template #default="{ row }">
                             <el-button type="primary" link @click="viewDetail(row)">查看详情</el-button>
-                            <el-button type="warning" link @click="viewRelatedRecords(row)">关联记录</el-button>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -210,7 +209,7 @@ const BudgetArchive = {
                         <template #default="{ row }">
                             <el-progress 
                                 :percentage="calculateProgress(row)" 
-                                :status="calculateProgress(row) > 90 ? 'exception' : calculateProgress(row) > 70 ? 'warning' : ''"
+                                :status="getProgressStatus(row)"
                             />
                         </template>
                     </el-table-column>
@@ -424,6 +423,13 @@ const BudgetArchive = {
             return Math.min(Math.round(progress), 100);
         };
 
+        const getProgressStatus = (item) => {
+            const progress = calculateProgress(item);
+            if (progress > 90) return 'exception';
+            if (progress > 70) return 'warning';
+            return undefined;
+        };
+
         const calculateOverallProgress = (row) => {
             const totalBudget = calculateTotal(row, 'budget');
             const totalUsed = calculateTotal(row, 'used');
@@ -574,6 +580,7 @@ const BudgetArchive = {
             calculateTotal,
             calculateTotalRemaining,
             calculateProgress,
+            getProgressStatus,
             calculateOverallProgress,
             formatMoney,
             viewDetail,
