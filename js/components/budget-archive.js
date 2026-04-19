@@ -5,10 +5,14 @@ const BudgetArchive = {
                 <template #header>
                     <div class="action-bar">
                         <span>预算档案</span>
-                        <div>
+                        <div style="display: flex; gap: 10px;">
                             <el-button type="warning" @click="exportData">
                                 <el-icon><Download /></el-icon>
                                 导出数据
+                            </el-button>
+                            <el-button type="primary" @click="exportDetailData">
+                                <el-icon><Document /></el-icon>
+                                导出明细
                             </el-button>
                         </div>
                     </div>
@@ -424,22 +428,52 @@ const BudgetArchive = {
 
         const exportData = () => {
             const archives = Storage.get(Storage.KEYS.BUDGET_ARCHIVES);
+            if (archives.length === 0) {
+                ElementPlus.ElMessage.warning('没有数据可导出');
+                return;
+            }
+
             const exportData = archives.map(archive => ({
-                年度: archive.year,
-                月份: archive.month ? archive.month + '月' : '全年',
-                类型: archive.type === 'yearly' ? '年度' : '月度',
-                状态: archive.status === 'active' ? '生效中' : '已归档',
-                总预算: calculateTotal(archive, 'budget'),
-                已使用: calculateTotal(archive, 'used'),
-                剩余: calculateTotalRemaining(archive),
-                更新时间: Utils.formatDateTime(archive.updatedAt)
+                '年度': archive.year,
+                '月份': archive.month ? archive.month + '月' : '全年',
+                '类型': archive.type === 'yearly' ? '年度' : '月度',
+                '状态': archive.status === 'active' ? '生效中' : '已归档',
+                '总预算': calculateTotal(archive, 'budget'),
+                '已使用': calculateTotal(archive, 'used'),
+                '剩余预算': calculateTotalRemaining(archive),
+                '说明': archive.description || '',
+                '更新时间': Utils.formatDateTime(archive.updatedAt)
             }));
-            
-            Utils.downloadJSON({
-                预算档案列表: exportData,
-                详细数据: archives
-            }, `预算档案_${new Date().toISOString().split('T')[0]}.json`);
-            
+
+            ExcelUtils.exportToXLSX(exportData, `预算档案_${new Date().toISOString().split('T')[0]}.xlsx`, '预算档案');
+            ElementPlus.ElMessage.success('导出成功');
+        };
+
+        const exportDetailData = () => {
+            const archives = Storage.get(Storage.KEYS.BUDGET_ARCHIVES);
+            if (archives.length === 0) {
+                ElementPlus.ElMessage.warning('没有数据可导出');
+                return;
+            }
+
+            const detailData = [];
+            archives.forEach(archive => {
+                archive.items?.forEach(item => {
+                    detailData.push({
+                        '年度': archive.year,
+                        '月份': archive.month ? archive.month + '月' : '全年',
+                        '类型': archive.type === 'yearly' ? '年度' : '月度',
+                        '部门': Utils.getDepartmentName(item.departmentId),
+                        '费用类别': Utils.getCategoryNameByType(item.categoryType),
+                        '预算金额': item.budget,
+                        '已使用': item.used || 0,
+                        '剩余预算': item.remaining !== undefined ? item.remaining : (item.budget - (item.used || 0)),
+                        '执行率': item.budget > 0 ? Math.min(Math.round(((item.used || 0) / item.budget) * 100), 100) + '%' : '0%'
+                    });
+                });
+            });
+
+            ExcelUtils.exportToXLSX(detailData, `预算档案明细_${new Date().toISOString().split('T')[0]}.xlsx`, '预算明细');
             ElementPlus.ElMessage.success('导出成功');
         };
 
@@ -476,6 +510,7 @@ const BudgetArchive = {
             viewDetail,
             viewRelatedRecords,
             exportData,
+            exportDetailData,
             Utils
         };
     }

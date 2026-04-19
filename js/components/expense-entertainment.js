@@ -5,10 +5,31 @@ const ExpenseEntertainment = {
                 <template #header>
                     <div class="action-bar">
                         <span>招待费报销</span>
-                        <el-button type="primary" @click="openDialog">
-                            <el-icon><Plus /></el-icon>
-                            新增报销
-                        </el-button>
+                        <div style="display: flex; gap: 10px;">
+                            <el-button type="info" @click="downloadTemplate">
+                                <el-icon><Download /></el-icon>
+                                下载模板
+                            </el-button>
+                            <el-upload
+                                :auto-upload="false"
+                                :show-file-list="false"
+                                :on-change="handleImport"
+                                accept=".xlsx,.xls"
+                            >
+                                <el-button type="warning">
+                                    <el-icon><Upload /></el-icon>
+                                    导入数据
+                                </el-button>
+                            </el-upload>
+                            <el-button type="success" @click="exportData">
+                                <el-icon><Download /></el-icon>
+                                导出数据
+                            </el-button>
+                            <el-button type="primary" @click="openDialog">
+                                <el-icon><Plus /></el-icon>
+                                新增报销
+                            </el-button>
+                        </div>
                     </div>
                 </template>
 
@@ -557,6 +578,96 @@ const ExpenseEntertainment = {
             return Utils.formatMoney(value);
         };
 
+        const downloadTemplate = () => {
+            const template = ExcelUtils.getEntertainmentExpenseTemplate();
+            ExcelUtils.exportToXLSX(template, `招待费报销导入模板_${new Date().toISOString().split('T')[0]}.xlsx`, '招待费报销');
+            ElementPlus.ElMessage.success('模板下载成功');
+        };
+
+        const exportData = () => {
+            let data = Storage.get(Storage.KEYS.EXPENSES);
+            data = data.filter(d => d.categoryType === 'entertainment');
+            
+            if (data.length === 0) {
+                ElementPlus.ElMessage.warning('没有数据可导出');
+                return;
+            }
+
+            const exportData = data.map(item => ({
+                '报销日期': item.date,
+                '报销人': item.employeeName,
+                '部门ID': item.departmentId,
+                '部门名称': Utils.getDepartmentName(item.departmentId),
+                '招待类型': getEntertainmentTypeText(item.entertainmentType),
+                '客人人数': item.guestCount,
+                '招待对象': item.guestNames || '-',
+                '招待地点': item.location || '-',
+                '餐饮费': item.foodAmount || 0,
+                '烟酒费': item.wineAmount || 0,
+                '礼品费': item.giftAmount || 0,
+                '其他费用': item.otherAmount || 0,
+                '报销金额': item.amount,
+                '预算检查': item.budgetExceeded ? '超预算' : '正常',
+                '状态': Utils.getStatusBadge(item.status).text,
+                '备注': item.remark || '',
+                '创建时间': Utils.formatDateTime(item.createdAt),
+                '更新时间': Utils.formatDateTime(item.updatedAt)
+            }));
+
+            ExcelUtils.exportToXLSX(exportData, `招待费报销数据_${new Date().toISOString().split('T')[0]}.xlsx`, '招待费报销');
+            ElementPlus.ElMessage.success('导出成功');
+        };
+
+        const handleImport = async (file) => {
+            try {
+                const jsonData = await ExcelUtils.readFromXLSX(file.raw);
+                if (jsonData.length === 0) {
+                    ElementPlus.ElMessage.warning('文件中没有数据');
+                    return;
+                }
+
+                const expenses = Storage.get(Storage.KEYS.EXPENSES);
+                const newData = jsonData.map(row => {
+                    const foodAmount = parseFloat(row['餐饮费']) || 0;
+                    const wineAmount = parseFloat(row['烟酒费']) || 0;
+                    const giftAmount = parseFloat(row['礼品费']) || 0;
+                    const otherAmount = parseFloat(row['其他费用']) || 0;
+                    const totalAmount = foodAmount + wineAmount + giftAmount + otherAmount;
+
+                    return {
+                        id: Storage.generateId(),
+                        date: row['报销日期'] || new Date().toISOString().split('T')[0],
+                        employeeName: row['报销人'] || '导入数据',
+                        departmentId: row['部门ID'] || 1,
+                        categoryType: 'entertainment',
+                        entertainmentType: row['招待类型'] === '商务宴请' ? 'business' : 
+                                            (row['招待类型'] === '客户接待' ? 'reception' : 
+                                            (row['招待类型'] === '礼品馈赠' ? 'gift' : 'other')),
+                        guestCount: parseInt(row['客人人数']) || 1,
+                        guestNames: row['招待对象'] || '',
+                        location: row['招待地点'] || '',
+                        foodAmount: foodAmount,
+                        wineAmount: wineAmount,
+                        giftAmount: giftAmount,
+                        otherAmount: otherAmount,
+                        amount: totalAmount,
+                        remark: row['备注'] || '导入数据',
+                        status: 'draft',
+                        budgetExceeded: false,
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString()
+                    };
+                });
+
+                Storage.set(Storage.KEYS.EXPENSES, [...expenses, ...newData]);
+
+                ElementPlus.ElMessage.success(`成功导入 ${newData.length} 条招待费报销记录`);
+                loadData();
+            } catch (err) {
+                ElementPlus.ElMessage.error('导入失败：' + err.message);
+            }
+        };
+
         onMounted(() => {
             loadDepartments();
             loadData();
@@ -595,6 +706,9 @@ const ExpenseEntertainment = {
             deleteExpense,
             getEntertainmentTypeText,
             formatMoney,
+            downloadTemplate,
+            exportData,
+            handleImport,
             Utils
         };
     }

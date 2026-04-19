@@ -5,10 +5,32 @@ const BudgetCompile = {
                 <template #header>
                     <div class="action-bar">
                         <span>预算编制</span>
-                        <el-button type="primary" @click="openDialog">
-                            <el-icon><Plus /></el-icon>
-                            新增预算
-                        </el-button>
+                        <div style="display: flex; gap: 10px;">
+                            <el-button type="info" @click="downloadTemplate">
+                                <el-icon><Download /></el-icon>
+                                下载模板
+                            </el-button>
+                            <el-upload
+                                ref="uploadRef"
+                                :auto-upload="false"
+                                :show-file-list="false"
+                                :on-change="handleImport"
+                                accept=".xlsx,.xls"
+                            >
+                                <el-button type="warning">
+                                    <el-icon><Upload /></el-icon>
+                                    导入数据
+                                </el-button>
+                            </el-upload>
+                            <el-button type="success" @click="exportData">
+                                <el-icon><Download /></el-icon>
+                                导出数据
+                            </el-button>
+                            <el-button type="primary" @click="openDialog">
+                                <el-icon><Plus /></el-icon>
+                                新增预算
+                            </el-button>
+                        </div>
                     </div>
                 </template>
 
@@ -23,6 +45,14 @@ const BudgetCompile = {
                             <el-select v-model="searchForm.type" placeholder="请选择类型" clearable>
                                 <el-option label="年度预算" value="yearly" />
                                 <el-option label="月度预算" value="monthly" />
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item label="状态">
+                            <el-select v-model="searchForm.status" placeholder="请选择状态" clearable>
+                                <el-option label="草稿" value="draft" />
+                                <el-option label="待审批" value="pending" />
+                                <el-option label="已通过" value="approved" />
+                                <el-option label="已驳回" value="rejected" />
                             </el-select>
                         </el-form-item>
                         <el-form-item>
@@ -63,11 +93,13 @@ const BudgetCompile = {
                             {{ Utils.formatDateTime(row.createdAt) }}
                         </template>
                     </el-table-column>
-                    <el-table-column label="操作" fixed="right" width="200">
+                    <el-table-column label="操作" fixed="right" width="280">
                         <template #default="{ row }">
                             <el-button type="primary" link @click="viewDetail(row)">查看</el-button>
                             <el-button type="warning" link @click="editBudget(row)" v-if="row.status === 'draft'">编辑</el-button>
                             <el-button type="success" link @click="submitBudget(row)" v-if="row.status === 'draft'">提交</el-button>
+                            <el-button type="success" link @click="approveBudget(row)" v-if="row.status === 'pending'">审批</el-button>
+                            <el-button type="danger" link @click="rejectBudget(row)" v-if="row.status === 'pending'">驳回</el-button>
                             <el-button type="danger" link @click="deleteBudget(row)" v-if="row.status === 'draft'">删除</el-button>
                         </template>
                     </el-table-column>
@@ -220,6 +252,23 @@ const BudgetCompile = {
                     </el-table-column>
                 </el-table>
             </el-dialog>
+
+            <el-dialog v-model="rejectDialogVisible" title="驳回原因" width="400px">
+                <el-form :model="rejectForm" label-width="0">
+                    <el-form-item>
+                        <el-input
+                            v-model="rejectForm.reason"
+                            type="textarea"
+                            :rows="4"
+                            placeholder="请输入驳回原因"
+                        />
+                    </el-form-item>
+                </el-form>
+                <template #footer>
+                    <el-button @click="rejectDialogVisible = false">取消</el-button>
+                    <el-button type="danger" @click="confirmReject">确认驳回</el-button>
+                </template>
+            </el-dialog>
         </div>
     `,
     setup() {
@@ -227,6 +276,7 @@ const BudgetCompile = {
         const saving = ref(false);
         const dialogVisible = ref(false);
         const detailVisible = ref(false);
+        const rejectDialogVisible = ref(false);
         const isEdit = ref(false);
         
         const currentPage = ref(1);
@@ -234,10 +284,12 @@ const BudgetCompile = {
         const total = ref(0);
         const tableData = ref([]);
         const currentDetail = ref({});
+        const currentRejectItem = ref(null);
         
         const searchForm = reactive({
             year: null,
-            type: null
+            type: null,
+            status: null
         });
 
         const form = reactive({
@@ -247,6 +299,10 @@ const BudgetCompile = {
             description: '',
             status: 'draft',
             items: []
+        });
+
+        const rejectForm = reactive({
+            reason: ''
         });
 
         const rules = {
@@ -288,6 +344,9 @@ const BudgetCompile = {
                 if (searchForm.type) {
                     data = data.filter(d => d.type === searchForm.type);
                 }
+                if (searchForm.status) {
+                    data = data.filter(d => d.status === searchForm.status);
+                }
 
                 data = data.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
                 
@@ -301,6 +360,7 @@ const BudgetCompile = {
         const resetSearch = () => {
             searchForm.year = null;
             searchForm.type = null;
+            searchForm.status = null;
             currentPage.value = 1;
             loadData();
         };
@@ -405,6 +465,24 @@ const BudgetCompile = {
                     compiles[index].status = 'pending';
                     compiles[index].updatedAt = new Date().toISOString();
                     Storage.set(Storage.KEYS.BUDGET_COMPILES, compiles);
+                    ElementPlus.ElMessage.success('提交成功，请等待审批');
+                    loadData();
+                }
+            }).catch(() => {});
+        };
+
+        const approveBudget = (row) => {
+            ElementPlus.ElMessageBox.confirm('确定要审批通过该预算吗？通过后将自动推送到预算档案。', '提示', {
+                confirmButtonText: '确定',
+                cancelButtonText: '取消',
+                type: 'warning'
+            }).then(() => {
+                const compiles = Storage.get(Storage.KEYS.BUDGET_COMPILES);
+                const index = compiles.findIndex(c => c.id === row.id);
+                if (index !== -1) {
+                    compiles[index].status = 'approved';
+                    compiles[index].updatedAt = new Date().toISOString();
+                    Storage.set(Storage.KEYS.BUDGET_COMPILES, compiles);
                     
                     const archiveItems = compiles[index].items.map(item => ({
                         ...item,
@@ -422,6 +500,7 @@ const BudgetCompile = {
                         existingArchive.items = archiveItems;
                         existingArchive.updatedAt = new Date().toISOString();
                         existingArchive.compileId = compiles[index].id;
+                        existingArchive.status = 'active';
                     } else {
                         archives.push({
                             id: Storage.generateId(),
@@ -438,10 +517,35 @@ const BudgetCompile = {
                     }
                     Storage.set(Storage.KEYS.BUDGET_ARCHIVES, archives);
                     
-                    ElementPlus.ElMessage.success('提交成功，已同步到预算档案');
+                    ElementPlus.ElMessage.success('审批通过，已同步到预算档案');
                     loadData();
                 }
             }).catch(() => {});
+        };
+
+        const rejectBudget = (row) => {
+            currentRejectItem.value = row;
+            rejectForm.reason = '';
+            rejectDialogVisible.value = true;
+        };
+
+        const confirmReject = () => {
+            if (!rejectForm.reason.trim()) {
+                ElementPlus.ElMessage.warning('请输入驳回原因');
+                return;
+            }
+
+            const compiles = Storage.get(Storage.KEYS.BUDGET_COMPILES);
+            const index = compiles.findIndex(c => c.id === currentRejectItem.value.id);
+            if (index !== -1) {
+                compiles[index].status = 'rejected';
+                compiles[index].rejectReason = rejectForm.reason;
+                compiles[index].updatedAt = new Date().toISOString();
+                Storage.set(Storage.KEYS.BUDGET_COMPILES, compiles);
+                ElementPlus.ElMessage.success('已驳回');
+                rejectDialogVisible.value = false;
+                loadData();
+            }
         };
 
         const deleteBudget = (row) => {
@@ -456,6 +560,86 @@ const BudgetCompile = {
             }).catch(() => {});
         };
 
+        const downloadTemplate = () => {
+            const template = ExcelUtils.getBudgetCompileTemplate();
+            ExcelUtils.exportToXLSX(template, `预算编制导入模板_${new Date().toISOString().split('T')[0]}.xlsx`, '预算编制');
+            ElementPlus.ElMessage.success('模板下载成功');
+        };
+
+        const exportData = () => {
+            const data = Storage.get(Storage.KEYS.BUDGET_COMPILES);
+            if (data.length === 0) {
+                ElementPlus.ElMessage.warning('没有数据可导出');
+                return;
+            }
+
+            const exportData = data.flatMap(item => {
+                return item.items.map(detail => ({
+                    '年度': item.year,
+                    '月份': item.month || '',
+                    '类型': item.type === 'yearly' ? '年度' : '月度',
+                    '部门ID': detail.departmentId,
+                    '部门名称': Utils.getDepartmentName(detail.departmentId),
+                    '费用类别类型': detail.categoryType,
+                    '费用类别名称': Utils.getCategoryNameByType(detail.categoryType),
+                    '预算金额': detail.budget,
+                    '已使用金额': detail.used || 0,
+                    '剩余金额': detail.remaining || (detail.budget - (detail.used || 0)),
+                    '状态': Utils.getStatusBadge(item.status).text,
+                    '说明': item.description || '',
+                    '创建时间': Utils.formatDateTime(item.createdAt),
+                    '更新时间': Utils.formatDateTime(item.updatedAt)
+                }));
+            });
+
+            ExcelUtils.exportToXLSX(exportData, `预算编制数据_${new Date().toISOString().split('T')[0]}.xlsx`, '预算编制');
+            ElementPlus.ElMessage.success('导出成功');
+        };
+
+        const handleImport = async (file) => {
+            try {
+                const jsonData = await ExcelUtils.readFromXLSX(file.raw);
+                if (jsonData.length === 0) {
+                    ElementPlus.ElMessage.warning('文件中没有数据');
+                    return;
+                }
+
+                const groupedData = {};
+                jsonData.forEach(row => {
+                    const key = `${row['年度']}_${row['月份'] || ''}_${row['类型'] === '年度' ? 'yearly' : 'monthly'}`;
+                    if (!groupedData[key]) {
+                        groupedData[key] = {
+                            year: row['年度'],
+                            month: row['月份'] ? parseInt(row['月份']) : null,
+                            type: row['类型'] === '年度' ? 'yearly' : 'monthly',
+                            description: row['说明'] || '导入数据',
+                            status: 'draft',
+                            items: [],
+                            id: Storage.generateId(),
+                            createdAt: new Date().toISOString(),
+                            updatedAt: new Date().toISOString()
+                        };
+                    }
+                    groupedData[key].items.push({
+                        departmentId: row['部门ID'],
+                        categoryType: row['费用类别类型'],
+                        budget: parseFloat(row['预算金额']) || 0,
+                        used: parseFloat(row['已使用金额']) || 0,
+                        remaining: parseFloat(row['剩余金额']) || (parseFloat(row['预算金额']) - parseFloat(row['已使用金额']))
+                    });
+                });
+
+                const existingData = Storage.get(Storage.KEYS.BUDGET_COMPILES);
+                const newData = Object.values(groupedData);
+                Storage.set(Storage.KEYS.BUDGET_COMPILES, [...existingData, ...newData]);
+
+                ElementPlus.ElMessage.success(`成功导入 ${newData.length} 条预算记录`);
+                loadData();
+            } catch (err) {
+                ElementPlus.ElMessage.error('导入失败：' + err.message);
+            }
+        };
+
         onMounted(() => {
             loadDepartments();
             loadCategories();
@@ -467,14 +651,17 @@ const BudgetCompile = {
             saving,
             dialogVisible,
             detailVisible,
+            rejectDialogVisible,
             isEdit,
             currentPage,
             pageSize,
             total,
             tableData,
             currentDetail,
+            currentRejectItem,
             searchForm,
             form,
+            rejectForm,
             rules,
             formRef,
             departments,
@@ -492,7 +679,13 @@ const BudgetCompile = {
             editBudget,
             viewDetail,
             submitBudget,
+            approveBudget,
+            rejectBudget,
+            confirmReject,
             deleteBudget,
+            downloadTemplate,
+            exportData,
+            handleImport,
             Utils
         };
     }

@@ -5,10 +5,31 @@ const ExpenseOther = {
                 <template #header>
                     <div class="action-bar">
                         <span>其他费用报销</span>
-                        <el-button type="primary" @click="openDialog">
-                            <el-icon><Plus /></el-icon>
-                            新增报销
-                        </el-button>
+                        <div style="display: flex; gap: 10px;">
+                            <el-button type="info" @click="downloadTemplate">
+                                <el-icon><Download /></el-icon>
+                                下载模板
+                            </el-button>
+                            <el-upload
+                                :auto-upload="false"
+                                :show-file-list="false"
+                                :on-change="handleImport"
+                                accept=".xlsx,.xls"
+                            >
+                                <el-button type="warning">
+                                    <el-icon><Upload /></el-icon>
+                                    导入数据
+                                </el-button>
+                            </el-upload>
+                            <el-button type="success" @click="exportData">
+                                <el-icon><Download /></el-icon>
+                                导出数据
+                            </el-button>
+                            <el-button type="primary" @click="openDialog">
+                                <el-icon><Plus /></el-icon>
+                                新增报销
+                            </el-button>
+                        </div>
                     </div>
                 </template>
 
@@ -514,6 +535,94 @@ const ExpenseOther = {
             return Utils.formatMoney(value);
         };
 
+        const downloadTemplate = () => {
+            const template = ExcelUtils.getOtherExpenseTemplate();
+            ExcelUtils.exportToXLSX(template, `其他费用报销导入模板_${new Date().toISOString().split('T')[0]}.xlsx`, '其他费用报销');
+            ElementPlus.ElMessage.success('模板下载成功');
+        };
+
+        const exportData = () => {
+            let data = Storage.get(Storage.KEYS.EXPENSES);
+            data = data.filter(d => d.categoryType === 'other');
+            
+            if (data.length === 0) {
+                ElementPlus.ElMessage.warning('没有数据可导出');
+                return;
+            }
+
+            const exportData = data.map(item => ({
+                '报销日期': item.date,
+                '报销人': item.employeeName,
+                '部门ID': item.departmentId,
+                '部门名称': Utils.getDepartmentName(item.departmentId),
+                '费用类型': getExpenseTypeText(item.expenseType),
+                '费用标题': item.title,
+                '报销金额': item.amount,
+                '预算检查': item.budgetExceeded ? '超预算' : '正常',
+                '状态': Utils.getStatusBadge(item.status).text,
+                '备注': item.remark || '',
+                '创建时间': Utils.formatDateTime(item.createdAt),
+                '更新时间': Utils.formatDateTime(item.updatedAt)
+            }));
+
+            ExcelUtils.exportToXLSX(exportData, `其他费用报销数据_${new Date().toISOString().split('T')[0]}.xlsx`, '其他费用报销');
+            ElementPlus.ElMessage.success('导出成功');
+        };
+
+        const handleImport = async (file) => {
+            try {
+                const jsonData = await ExcelUtils.readFromXLSX(file.raw);
+                if (jsonData.length === 0) {
+                    ElementPlus.ElMessage.warning('文件中没有数据');
+                    return;
+                }
+
+                const expenses = Storage.get(Storage.KEYS.EXPENSES);
+                const newData = jsonData.map(row => {
+                    const expenseTypeMap = {
+                        '通讯费': 'communication',
+                        '交通费': 'transport',
+                        '租赁费': 'rental',
+                        '物业费': 'property',
+                        '水电费': 'utility',
+                        '广告费': 'advertising',
+                        '培训费': 'training',
+                        '会议费': 'meeting',
+                        '咨询费': 'consulting',
+                        '审计费': 'audit',
+                        '税费': 'tax',
+                        '其他': 'other'
+                    };
+
+                    const expenseType = expenseTypeMap[row['费用类型']] || 'other';
+
+                    return {
+                        id: Storage.generateId(),
+                        date: row['报销日期'] || new Date().toISOString().split('T')[0],
+                        employeeName: row['报销人'] || '导入数据',
+                        departmentId: row['部门ID'] || 1,
+                        categoryType: 'other',
+                        expenseType: expenseType,
+                        title: row['费用标题'] || '其他费用',
+                        amount: parseFloat(row['金额']) || parseFloat(row['报销金额']) || 0,
+                        description: row['费用说明'] || '',
+                        remark: row['备注'] || '导入数据',
+                        status: 'draft',
+                        budgetExceeded: false,
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString()
+                    };
+                });
+
+                Storage.set(Storage.KEYS.EXPENSES, [...expenses, ...newData]);
+
+                ElementPlus.ElMessage.success(`成功导入 ${newData.length} 条其他费用报销记录`);
+                loadData();
+            } catch (err) {
+                ElementPlus.ElMessage.error('导入失败：' + err.message);
+            }
+        };
+
         onMounted(() => {
             loadDepartments();
             loadData();
@@ -552,6 +661,9 @@ const ExpenseOther = {
             deleteExpense,
             getExpenseTypeText,
             formatMoney,
+            downloadTemplate,
+            exportData,
+            handleImport,
             Utils
         };
     }
