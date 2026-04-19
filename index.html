@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>预算管理系统</title>
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/element-plus"></script>
+    <script src="https://unpkg.com/@element-plus/icons-vue"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <div id="app">
+        <el-container>
+            <el-header>
+                <div class="header-content">
+                    <h2>
+                        <el-icon :size="24"><document /></el-icon>
+                        预算管理系统
+                    </h2>
+                    <div class="user-info">
+                        <el-tag type="info" effect="dark">
+                            <el-icon><user /></el-icon>
+                            管理员
+                        </el-tag>
+                    </div>
+                </div>
+            </el-header>
+            <el-container>
+                <el-aside width="220px">
+                    <el-menu
+                        :default-active="currentPage"
+                        router
+                        background-color="#545c64"
+                        text-color="#fff"
+                        active-text-color="#ffd04b"
+                    >
+                        <el-menu-item index="dashboard" @click="currentPage='dashboard'">
+                            <el-icon><home-filled /></el-icon>
+                            <span>仪表盘</span>
+                        </el-menu-item>
+                        <el-sub-menu index="budget">
+                            <template #title>
+                                <el-icon><coin /></el-icon>
+                                <span>预算管理</span>
+                            </template>
+                            <el-menu-item index="budget-compile" @click="currentPage='budget-compile'">
+                                <el-icon><edit /></el-icon>
+                                <span>预算编制</span>
+                            </el-menu-item>
+                            <el-menu-item index="budget-adjust" @click="currentPage='budget-adjust'">
+                                <el-icon><refresh /></el-icon>
+                                <span>预算调整</span>
+                            </el-menu-item>
+                            <el-menu-item index="budget-archive" @click="currentPage='budget-archive'">
+                                <el-icon><folder /></el-icon>
+                                <span>预算档案</span>
+                            </el-menu-item>
+                        </el-sub-menu>
+                        <el-sub-menu index="expense">
+                            <template #title>
+                                <el-icon><document /></el-icon>
+                                <span>费用报销</span>
+                            </template>
+                            <el-menu-item index="expense-travel" @click="currentPage='expense-travel'">
+                                <el-icon><location /></el-icon>
+                                <span>差旅费报销</span>
+                            </el-menu-item>
+                            <el-menu-item index="expense-entertainment" @click="currentPage='expense-entertainment'">
+                                <el-icon><coffee /></el-icon>
+                                <span>招待费报销</span>
+                            </el-menu-item>
+                            <el-menu-item index="expense-office" @click="currentPage='expense-office'">
+                                <el-icon><printer /></el-icon>
+                                <span>办公费报销</span>
+                            </el-menu-item>
+                            <el-menu-item index="expense-other" @click="currentPage='expense-other'">
+                                <el-icon><more-filled /></el-icon>
+                                <span>其他费用报销</span>
+                            </el-menu-item>
+                        </el-sub-menu>
+                        <el-menu-item index="system" @click="currentPage='system'">
+                            <el-icon><setting /></el-icon>
+                            <span>系统设置</span>
+                        </el-menu-item>
+                    </el-menu>
+                </el-aside>
+                <el-main>
+                    <component :is="currentComponent" />
+                </el-main>
+            </el-container>
+        </el-container>
+    </div>
+
+    <script src="js/storage.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/demoData.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/components/dashboard.js"></script>
+    <script src="js/components/budget-compile.js"></script>
+    <script src="js/components/budget-adjust.js"></script>
+    <script src="js/components/budget-archive.js"></script>
+    <script src="js/components/expense-travel.js"></script>
+    <script src="js/components/expense-entertainment.js"></script>
+    <script src="js/components/expense-office.js"></script>
+    <script src="js/components/expense-other.js"></script>
+    <script src="js/components/system.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
