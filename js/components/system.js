@@ -104,7 +104,7 @@ const System = {
                             show-icon
                             style="margin-bottom: 20px;"
                         >
-                            导出功能支持XLSX和JSON两种格式，导入功能会覆盖现有数据，请谨慎操作。
+                            导入导出功能仅支持XLSX格式，导入会覆盖现有数据，请谨慎操作。
                         </el-alert>
 
                         <div style="margin-bottom: 20px;">
@@ -118,21 +118,13 @@ const System = {
                                 <el-checkbox label="departments">部门数据</el-checkbox>
                             </el-checkbox-group>
                             <div style="margin-top: 15px;">
-                                <el-button type="primary" @click="exportData('xlsx')">
+                                <el-button type="primary" @click="exportData">
                                     <el-icon><Document /></el-icon>
-                                    导出XLSX
+                                    导出选中XLSX
                                 </el-button>
-                                <el-button type="success" @click="exportData('json')">
-                                    <el-icon><Download /></el-icon>
-                                    导出JSON
-                                </el-button>
-                                <el-button @click="exportAllData('xlsx')">
+                                <el-button type="success" @click="exportAllData" style="margin-left: 10px;">
                                     <el-icon><Document /></el-icon>
                                     全部导出XLSX
-                                </el-button>
-                                <el-button type="info" @click="exportAllData('json')">
-                                    <el-icon><Download /></el-icon>
-                                    全部导出JSON
                                 </el-button>
                             </div>
                         </div>
@@ -147,14 +139,14 @@ const System = {
                                 :auto-upload="false"
                                 :on-change="handleFileChange"
                                 :limit="1"
-                                accept=".json,.xlsx,.xls"
+                                accept=".xlsx,.xls"
                             >
                                 <el-button type="primary">
                                     <el-icon><Upload /></el-icon>
                                     选择文件
                                 </el-button>
                                 <template #tip>
-                                    <div class="el-upload__tip">支持JSON和XLSX格式文件</div>
+                                    <div class="el-upload__tip">仅支持XLSX格式文件</div>
                                 </template>
                             </el-upload>
                             <div v-if="selectedFile" style="margin-top: 10px;">
@@ -588,116 +580,101 @@ const System = {
             }
         };
 
-        const exportData = (format = 'xlsx') => {
+        const exportData = () => {
             if (exportOptions.value.length === 0) {
                 ElementPlus.ElMessage.warning('请至少选择一项数据');
                 return;
             }
 
-            if (format === 'json') {
-                const exportData = {};
-                exportOptions.value.forEach(key => {
-                    exportData[key] = Storage.get(key);
-                });
-                Utils.downloadJSON(exportData, `预算数据_${new Date().toISOString().split('T')[0]}.json`);
-                ElementPlus.ElMessage.success('导出成功');
-            } else {
-                const sheets = [];
-                exportOptions.value.forEach(key => {
-                    const data = Storage.get(key);
-                    let sheetData = [];
-                    
-                    if (key === 'departments') {
-                        sheetData = data.map(item => ({
-                            '部门编码': item.code,
-                            '部门名称': item.name
-                        }));
-                        sheets.push({ name: '部门数据', data: sheetData });
-                    } else if (key === 'categories') {
-                        sheetData = data.map(item => ({
-                            '类别标识': item.type,
-                            '类别名称': item.name,
-                            '说明': item.description || ''
-                        }));
-                        sheets.push({ name: '费用类别', data: sheetData });
-                    } else if (key === 'budget_compiles') {
-                        const flatData = [];
-                        data.forEach(compile => {
-                            compile.items?.forEach(item => {
-                                flatData.push({
-                                    '年度': compile.year,
-                                    '月份': compile.month || '全年',
-                                    '类型': compile.type === 'yearly' ? '年度' : '月度',
-                                    '部门': Utils.getDepartmentName(item.departmentId),
-                                    '费用类别': Utils.getCategoryNameByType(item.categoryType),
-                                    '预算金额': item.budget,
-                                    '状态': Utils.getStatusBadge(compile.status).text,
-                                    '说明': compile.description || ''
-                                });
+            const sheets = [];
+            exportOptions.value.forEach(key => {
+                const data = Storage.get(key);
+                let sheetData = [];
+                
+                if (key === 'departments') {
+                    sheetData = data.map(item => ({
+                        '部门编码': item.code,
+                        '部门名称': item.name
+                    }));
+                    sheets.push({ name: '部门数据', data: sheetData });
+                } else if (key === 'categories') {
+                    sheetData = data.map(item => ({
+                        '类别标识': item.type,
+                        '类别名称': item.name,
+                        '说明': item.description || ''
+                    }));
+                    sheets.push({ name: '费用类别', data: sheetData });
+                } else if (key === 'budget_compiles') {
+                    const flatData = [];
+                    data.forEach(compile => {
+                        compile.items?.forEach(item => {
+                            flatData.push({
+                                '年度': compile.year,
+                                '月份': compile.month || '全年',
+                                '类型': compile.type === 'yearly' ? '年度' : '月度',
+                                '部门': Utils.getDepartmentName(item.departmentId),
+                                '费用类别': Utils.getCategoryNameByType(item.categoryType),
+                                '预算金额': item.budget,
+                                '状态': Utils.getStatusBadge(compile.status).text,
+                                '说明': compile.description || ''
                             });
                         });
-                        sheets.push({ name: '预算编制', data: flatData });
-                    } else if (key === 'budget_adjustments') {
-                        sheetData = data.map(item => ({
-                            '年度': item.year,
-                            '调整类型': Utils.getAdjustmentTypeBadge(item.type).text,
-                            '源部门': item.fromDepartmentId ? Utils.getDepartmentName(item.fromDepartmentId) : '-',
-                            '目标部门': Utils.getDepartmentName(item.departmentId),
-                            '费用类别': Utils.getCategoryNameByType(item.categoryType),
-                            '调整金额': item.amount,
-                            '调整原因': item.reason,
-                            '状态': Utils.getStatusBadge(item.status).text
-                        }));
-                        sheets.push({ name: '预算调整', data: sheetData });
-                    } else if (key === 'budget_archives') {
-                        const flatData = [];
-                        data.forEach(archive => {
-                            archive.items?.forEach(item => {
-                                flatData.push({
-                                    '年度': archive.year,
-                                    '月份': archive.month || '全年',
-                                    '类型': archive.type === 'yearly' ? '年度' : '月度',
-                                    '部门': Utils.getDepartmentName(item.departmentId),
-                                    '费用类别': Utils.getCategoryNameByType(item.categoryType),
-                                    '预算金额': item.budget,
-                                    '已使用': item.used || 0,
-                                    '剩余预算': item.remaining !== undefined ? item.remaining : (item.budget - (item.used || 0)),
-                                    '状态': archive.status === 'active' ? '生效中' : '已归档'
-                                });
+                    });
+                    sheets.push({ name: '预算编制', data: flatData });
+                } else if (key === 'budget_adjustments') {
+                    sheetData = data.map(item => ({
+                        '年度': item.year,
+                        '调整类型': Utils.getAdjustmentTypeBadge(item.type).text,
+                        '源部门': item.fromDepartmentId ? Utils.getDepartmentName(item.fromDepartmentId) : '-',
+                        '目标部门': Utils.getDepartmentName(item.departmentId),
+                        '费用类别': Utils.getCategoryNameByType(item.categoryType),
+                        '调整金额': item.amount,
+                        '调整原因': item.reason,
+                        '状态': Utils.getStatusBadge(item.status).text
+                    }));
+                    sheets.push({ name: '预算调整', data: sheetData });
+                } else if (key === 'budget_archives') {
+                    const flatData = [];
+                    data.forEach(archive => {
+                        archive.items?.forEach(item => {
+                            flatData.push({
+                                '年度': archive.year,
+                                '月份': archive.month || '全年',
+                                '类型': archive.type === 'yearly' ? '年度' : '月度',
+                                '部门': Utils.getDepartmentName(item.departmentId),
+                                '费用类别': Utils.getCategoryNameByType(item.categoryType),
+                                '预算金额': item.budget,
+                                '已使用': item.used || 0,
+                                '剩余预算': item.remaining !== undefined ? item.remaining : (item.budget - (item.used || 0)),
+                                '状态': archive.status === 'active' ? '生效中' : '已归档'
                             });
                         });
-                        sheets.push({ name: '预算档案', data: flatData });
-                    } else if (key === 'expenses') {
-                        sheetData = data.map(item => ({
-                            '报销日期': item.date,
-                            '报销人': item.employeeName,
-                            '部门': Utils.getDepartmentName(item.departmentId),
-                            '费用类型': Utils.getCategoryNameByType(item.categoryType),
-                            '报销金额': item.amount,
-                            '预算检查': item.budgetExceeded ? '超预算' : '正常',
-                            '状态': Utils.getStatusBadge(item.status).text,
-                            '备注': item.remark || ''
-                        }));
-                        sheets.push({ name: '费用报销', data: sheetData });
-                    }
-                });
-
-                if (sheets.length > 0) {
-                    ExcelUtils.exportMultiSheetToXLSX(sheets, `预算数据_${new Date().toISOString().split('T')[0]}.xlsx`);
-                    ElementPlus.ElMessage.success('导出成功');
+                    });
+                    sheets.push({ name: '预算档案', data: flatData });
+                } else if (key === 'expenses') {
+                    sheetData = data.map(item => ({
+                        '报销日期': item.date,
+                        '报销人': item.employeeName,
+                        '部门': Utils.getDepartmentName(item.departmentId),
+                        '费用类型': Utils.getCategoryNameByType(item.categoryType),
+                        '报销金额': item.amount,
+                        '预算检查': item.budgetExceeded ? '超预算' : '正常',
+                        '状态': Utils.getStatusBadge(item.status).text,
+                        '备注': item.remark || ''
+                    }));
+                    sheets.push({ name: '费用报销', data: sheetData });
                 }
+            });
+
+            if (sheets.length > 0) {
+                ExcelUtils.exportMultiSheetToXLSX(sheets, `预算数据_${new Date().toISOString().split('T')[0]}.xlsx`);
+                ElementPlus.ElMessage.success('导出成功');
             }
         };
 
-        const exportAllData = (format = 'xlsx') => {
-            if (format === 'json') {
-                const allData = Storage.exportAll();
-                Utils.downloadJSON(allData, `全部数据_${new Date().toISOString().split('T')[0]}.json`);
-                ElementPlus.ElMessage.success('导出成功');
-            } else {
-                exportOptions.value = ['budget_archives', 'budget_compiles', 'budget_adjustments', 'expenses', 'categories', 'departments'];
-                exportData('xlsx');
-            }
+        const exportAllData = () => {
+            exportOptions.value = ['budget_archives', 'budget_compiles', 'budget_adjustments', 'expenses', 'categories', 'departments'];
+            exportData();
         };
 
         const handleFileChange = (file) => {
@@ -713,12 +690,45 @@ const System = {
                 try {
                     const fileName = selectedFile.value.name.toLowerCase();
                     
-                    if (fileName.endsWith('.json')) {
-                        const data = await Utils.readJSONFile(selectedFile.value);
-                        Storage.importAll(data);
-                        ElementPlus.ElMessage.success('导入成功');
-                    } else if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
-                        ElementPlus.ElMessage.warning('XLSX格式仅支持基础数据导入，完整数据导入请使用JSON格式');
+                    if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+                        const data = new Uint8Array(await selectedFile.value.arrayBuffer());
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        
+                        let totalImported = 0;
+                        
+                        workbook.SheetNames.forEach(sheetName => {
+                            const worksheet = workbook.Sheets[sheetName];
+                            const jsonData = XLSX.utils.sheet_to_json(worksheet);
+                            
+                            if (jsonData.length === 0) return;
+                            
+                            if (sheetName === '部门数据') {
+                                const depts = jsonData.map(row => ({
+                                    id: Date.now() + Math.random(),
+                                    code: row['部门编码'] || row['编码'] || '',
+                                    name: row['部门名称'] || row['名称'] || ''
+                                })).filter(d => d.code && d.name);
+                                
+                                if (depts.length > 0) {
+                                    Storage.set(Storage.KEYS.DEPARTMENTS, depts);
+                                    totalImported += depts.length;
+                                }
+                            } else if (sheetName === '费用类别') {
+                                const cats = jsonData.map((row, index) => ({
+                                    id: index + 1,
+                                    type: row['类别标识'] || row['标识'] || '',
+                                    name: row['类别名称'] || row['名称'] || '',
+                                    description: row['说明'] || ''
+                                })).filter(c => c.type && c.name);
+                                
+                                if (cats.length > 0) {
+                                    Storage.set(Storage.KEYS.CATEGORIES, cats);
+                                    totalImported += cats.length;
+                                }
+                            }
+                        });
+                        
+                        ElementPlus.ElMessage.success(`导入成功，共导入 ${totalImported} 条基础数据`);
                     }
                     
                     selectedFile.value = null;
@@ -726,7 +736,7 @@ const System = {
                     loadCategories();
                     loadPendingExpenses();
                 } catch (err) {
-                    ElementPlus.ElMessage.error(err.message);
+                    ElementPlus.ElMessage.error('导入失败：' + err.message);
                 }
             }).catch(() => {});
         };
